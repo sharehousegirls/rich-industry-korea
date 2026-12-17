@@ -1,59 +1,149 @@
 #!/usr/bin/env python3
-"""국세통계연보 3-2-5 표(2024 귀속, 업태 16개)에서 고소득 지표를 계산한다.
-구간: 결손, 1천만 이하, 2천만, 4천만, 6천만, 8천만, 1억, 2억, 3억, 5억 이하, 5억 초과
-1억 초과 = 2억이하+3억이하+5억이하+5억초과 구간 건수 합
-3억 초과 = 5억이하+5억초과
+"""국세통계연보 3-2-5 업태별 사업소득 구간을 연도별 CSV로 변환한다.
+
+기본 입력/출력은 2024년 파일이며, 2020~2023 파일은 원본 확보 후
+--year 옵션으로 같은 구조인지 검증하며 순차 처리한다.
 """
+import argparse
 import csv
+from pathlib import Path
+
 import openpyxl
 
-wb = openpyxl.load_workbook('data/raw/table_3-2-5_2024.xlsx', data_only=True)
-# 시트 (1)~(4)에 구간이 나뉘어 있고, 각 시트 행 구조는 동일하다.
-# 각 시트의 구간 헤더(7행)와 건수 열 위치를 읽어 업태별 건수를 모은다.
-data = {}   # 업태 -> {구간: 건수}
-order = []
-for name in wb.sheetnames:
-    ws = wb[name]
-    headers = [c.value for c in ws[7]]
-    # 건수 열: 9행에서 '건수'인 열, 구간명은 7행에서 앞쪽으로 채움
-    brackets, last = [], None
-    for h in headers:
-        if h and str(h).strip():
-            last = str(h).strip()
-        brackets.append(last)
-    count_cols = [(i, brackets[i]) for i, c in enumerate(ws[9])
-                  if c.value and '건수' in str(c.value)]
-    for row in ws.iter_rows(min_row=13, values_only=True):
-        label = row[0]
-        if not label or '년' in str(label):
+BRACKETS_OVER_1 = ("2억 이하", "3억 이하", "5억 이하", "5억 초과")
+BRACKETS_OVER_3 = ("5억 이하", "5억 초과")
+OUTPUT_FIELDS = [
+    "업태", "전체건수", "1억초과", "1억초과비율%",
+    "3억초과", "3억초과비율%", "5억초과", "5억초과비율%",
+]
+
+
+def parse_workbook(path: Path):
+    """Return validated rows from a 3-2-5 workbook; fail loudly on schema drift."""
+    if not path.is_file():
+        raise FileNotFoundError(f"원본 파일이 없습니다: {path}")
+
+    workbook = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    data = {}
+    order = []
+    try:
+        for sheet_name in workbook.sheetnames:
+            ws = workbook[sheet_name]
+            if ws.max_row < 13:
+                raise ValueError(f"{sheet_name}: 데이터 행이 부족합니다.")
+
+            headers = [cell.value for cell in ws[7]]
+            bracket_by_col = []
+            current_bracket = None
+            for header in headers:
+                if header is not None and str(header).strip():
+                    current_bracket = str(header).replace("\\n", " ").strip()
+                bracket_by_col.append(current_bracket)
+
+            count_columns = [
+                (index, bracket_by_col[index])
+                for index, cell in enumerate(ws[9])
+                if cell.value and "건수" in str(cell.value)
+            ]
+            if not count_columns:
+                raise ValueError(f"{sheet_name}: 건수 열을 찾지 못했습니다.")
+
+            for row in ws.iter_rows(min_row=13, values_only=True):
+                label = row[0] if row else None
+                if not label or "년" in str(label):
+                    continue
+                label = str(label).replace("\\n", " ").strip()
+                if label not in data:
+                    data[label] = {}
+                    order.append(label)
+
+                for column, bracket in count_columns:
+                    if not bracket:
+                        continue
+                    value = row[column] if column < len(row) else None
+                    if value is None:
+                        continue
+                    if isinstance(value, bool) or not isinstance(value, (int, float)):
+                        raise ValueError(
+                            f"{sheet_name}/{label}/{bracket}: 숫자가 아닌 건수 {value!r}"
+                        )
+                    if value < 0 or int(value) != value:
+                        raise ValueError(
+                            f"{sheet_name}/{label}/{bracket}: 유효하지 않은 건수 {value!r}"
+                        )
+                    if bracket in data[label]:
+                        raise ValueError(
+                            f"{label}: '{bracket}' 건수 열이 여러 번 발견됐습니다."
+                        )
+                    data[label][bracket] = int(value)
+    finally:
+        workbook.close()
+
+    rows = []
+    for label in order:
+        counts = data[label]
+        if "합계" not in counts:
             continue
-        label = str(label).replace(chr(10),' ').strip()
-        if label not in data:
-            data[label] = {}
-            order.append(label)
-        for i, bracket in count_cols:
-            if bracket and row[i] is not None:
-                data[label][bracket] = row[i]
+        required = set(BRACKETS_OVER_1 + ("5억 이하", "합계"))
+        missing = sorted(required - counts.keys())
+        if missing:
+            raise ValueError(f"{label}: 필수 소득구간 누락: {', '.join(missing)}")
 
-rows = []
-for label in order:
-    d = data[label]
-    total = d.get('합계')
-    if not total:
-        continue
-    over1 = sum(d.get(k, 0) for k in ['2억 이하', '3억 이하', '5억 이하', '5억 초과'])
-    over3 = sum(d.get(k, 0) for k in ['5억 이하', '5억 초과'])
-    over5 = d.get('5억 초과', 0)
-    rows.append({
-        '업태': label, '전체건수': total,
-        '1억초과': over1, '1억초과비율%': round(over1 / total * 100, 2),
-        '3억초과': over3, '3억초과비율%': round(over3 / total * 100, 2),
-        '5억초과': over5, '5억초과비율%': round(over5 / total * 100, 2),
-    })
+        total = counts["합계"]
+        if total <= 0:
+            raise ValueError(f"{label}: 합계가 0 이하입니다.")
+        over1 = sum(counts[key] for key in BRACKETS_OVER_1)
+        over3 = sum(counts[key] for key in BRACKETS_OVER_3)
+        over5 = counts["5억 초과"]
+        if not (0 <= over5 <= over3 <= over1 <= total):
+            raise ValueError(
+                f"{label}: 소득구간 건수의 포함관계가 깨졌습니다 "
+                f"(전체={total}, 1억초과={over1}, 3억초과={over3}, 5억초과={over5})"
+            )
+        rows.append({
+            "업태": label,
+            "전체건수": total,
+            "1억초과": over1,
+            "1억초과비율%": round(over1 / total * 100, 2),
+            "3억초과": over3,
+            "3억초과비율%": round(over3 / total * 100, 2),
+            "5억초과": over5,
+            "5억초과비율%": round(over5 / total * 100, 2),
+        })
 
-with open('data/industry_income_2024.csv', 'w', newline='', encoding='utf-8') as f:
-    w = csv.DictWriter(f, fieldnames=list(rows[0]))
-    w.writeheader(); w.writerows(rows)
+    if not rows:
+        raise ValueError("업태 데이터 행을 찾지 못했습니다.")
+    if not any(row["업태"] == "전체" for row in rows):
+        raise ValueError("전체 합계 행이 없습니다.")
 
-for r in sorted(rows, key=lambda x: -x['1억초과비율%']):
-    print(f"{r['업태'][:28]:30s} 전체 {r['전체건수']:>10,}  1억초과 {r['1억초과']:>7,} ({r['1억초과비율%']:5.2f}%)  5억초과 {r['5억초과']:>6,} ({r['5억초과비율%']:.2f}%)")
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--year", type=int, choices=range(2020, 2025), default=2024)
+    parser.add_argument("--input", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+
+    source = args.input or Path(f"data/raw/table_3-2-5_{args.year}.xlsx")
+    destination = args.output or Path(f"data/industry_income_{args.year}.csv")
+    rows = parse_workbook(source)
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with destination.open("w", newline="", encoding="utf-8-sig") as output:
+        writer = csv.DictWriter(output, fieldnames=OUTPUT_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+    print(f"{args.year}년: {len(rows)}개 행 저장 -> {destination}")
+    for row in sorted(rows, key=lambda item: -item["1억초과비율%"]):
+        print(
+            f"{row['업태'][:28]:30s} 전체 {row['전체건수']:>10,}  "
+            f"1억초과 {row['1억초과']:>7,} ({row['1억초과비율%']:5.2f}%)  "
+            f"5억초과 {row['5억초과']:>6,} ({row['5억초과비율%']:.2f}%)"
+        )
+
+
+if __name__ == "__main__":
+    main()
