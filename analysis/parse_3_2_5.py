@@ -131,7 +131,7 @@ def main():
     rows = parse_workbook(source)
 
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("w", newline="", encoding="utf-8-sig") as output:
+    with destination.open("w", newline="", encoding="utf-8") as output:
         writer = csv.DictWriter(output, fieldnames=OUTPUT_FIELDS)
         writer.writeheader()
         writer.writerows(rows)
