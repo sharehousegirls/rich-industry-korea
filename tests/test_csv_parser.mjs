@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const source=fs.readFileSync(new URL('../web/app.js',import.meta.url),'utf8');
+const match=source.match(/function parseCSV\(text\)\s*\{[\s\S]*?\n\}/);
+assert.ok(match,'parseCSV should be defined');
+const parseCSV=new Function(match[0]+';return parseCSV;')();
+test('quoted comma and Korean headers',()=>{const r=parseCSV('업태,전체건수\n"수도·하수 및 폐기물처리, 원료재생업",6063\n');assert.equal(r[0].업태,'수도·하수 및 폐기물처리, 원료재생업');});
+test('escaped quote and CRLF',()=>{const r=parseCSV('name,value\r\n"사업 ""분류""",10\r\n');assert.equal(r[0].name,'사업 "분류"');});
+test('blank differs from zero',()=>{const r=parseCSV('name,count\na,\nb,0\n');assert.equal(r[0].count,'');assert.equal(r[1].count,'0');});
+test('empty text',()=>assert.deepEqual(parseCSV(''),[]));

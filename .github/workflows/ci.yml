@@ -1,0 +1,20 @@
+name: Data report checks
+on:
+  push:
+    branches: [master, "codex/**"]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Compile Python parsers
+        run: python -m py_compile analysis/parse_3_2_5.py
