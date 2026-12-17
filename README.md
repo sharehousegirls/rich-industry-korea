@@ -18,6 +18,15 @@ python -m http.server 8000
 ```
 브라우저에서 `http://localhost:8000/web/`에 접속합니다.
 
+## 3-2-5 연도별 파서
+`analysis/parse_3_2_5.py`는 기준연도별 원본 엑셀을 CSV로 변환합니다.
+```bash
+python -m pip install openpyxl
+python analysis/parse_3_2_5.py --year 2024
+python analysis/parse_3_2_5.py --year 2023
+```
+기본 경로는 `data/raw/table_3-2-5_YEAR.xlsx`와 `data/industry_income_YEAR.csv`입니다. 원본 파일이 없는 연도는 먼저 공식 원본을 확보해야 하며, 파서는 필수 소득구간과 건수 포함관계를 검증한 뒤에만 출력합니다. 2020~2023 원본은 아직 저장소에서 확인되지 않아 시계열 데이터가 확보된 것으로 간주하지 않습니다.
+
 ## 데이터
 - `data/industry_income_2024.csv`: 2024년 귀속 업태별 사업소득 신고
 - `data/survival_by_industry_2024.csv`: 산업별 기업 생존율 및 업태 매핑 신뢰도
