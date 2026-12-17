@@ -16,3 +16,5 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - name: Compile Python parsers
+        run: python -m py_compile analysis/parse_3_2_5.py
