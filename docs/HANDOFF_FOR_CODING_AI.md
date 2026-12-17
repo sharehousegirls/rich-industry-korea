@@ -9,6 +9,7 @@
 - docs/REVIEW_CHATGPT.md — 설계 검토 요약
 - docs/FINDINGS_1.md, docs/FINDINGS_SURVIVAL.md — 1차 발견
 - docs/BARRIER_RUBRIC.md, docs/BARRIER_EVIDENCE.md — 진입장벽 채점 기준과 근거
+- docs/DATA_VERIFICATION.md — 건수 정의(사업장 기준)와 계산식 재검증 결과
 - docs/DATA_SOURCES.md — 데이터 출처 인벤토리
 
 ## 확보된 데이터 (data/)
