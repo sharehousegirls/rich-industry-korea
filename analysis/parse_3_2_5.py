@@ -37,7 +37,7 @@ def parse_workbook(path: Path):
             current_bracket = None
             for header in headers:
                 if header is not None and str(header).strip():
-                    current_bracket = str(header).replace("\\n", " ").strip()
+                    current_bracket = str(header).replace(chr(10), " ").strip()
                 bracket_by_col.append(current_bracket)
 
             count_columns = [
@@ -52,7 +52,7 @@ def parse_workbook(path: Path):
                 label = row[0] if row else None
                 if not label or "년" in str(label):
                     continue
-                label = str(label).replace("\\n", " ").strip()
+                label = str(label).replace(chr(10), " ").strip()
                 if label not in data:
                     data[label] = {}
                     order.append(label)
